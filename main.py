@@ -1,5 +1,4 @@
 import struct
-import textwrap
 import zlib
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -84,483 +83,188 @@ def render_png_icon(size: int) -> bytes:
 ICON_192_PNG = render_png_icon(192)
 ICON_512_PNG = render_png_icon(512)
 
-HTML_CONTENT = textwrap.dedent("""
-<!DOCTYPE html>
+HEAD_HTML = """<!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#000000">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="GPS Map Cam">
-    <link rel="manifest" href="/manifest.json">
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
-    <title>GPS Map Cam Local</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-        body {
-            font-family: system-ui, -apple-system, Roboto, sans-serif;
-            background: #000000;
-            color: #ffffff;
-            display: flex;
-            flex-direction: column;
-            min-height: 100dvh;
-            overflow: hidden;
-        }
-        .top-bar {
-            height: 52px;
-            background: #000000;
-            display: flex;
-            align-items: center;
-            justify-content: space-around;
-            padding: 0 0.5rem;
-            z-index: 5;
-        }
-        .icon-btn {
-            background: transparent;
-            border: none;
-            color: #e5e7eb;
-            font-size: 1.15rem;
-            padding: 0.4rem 0.65rem;
-            border-radius: 999px;
-            cursor: pointer;
-        }
-        .stage {
-            position: relative;
-            flex: 1;
-            background: #09090b;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-        }
-        video, img#preview {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        img#preview { display: none; }
-        .zoom-bar {
-            position: absolute;
-            bottom: 158px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: 0.6rem;
-            z-index: 4;
-        }
-        .zoom-pill {
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            border: none;
-            background: rgba(0, 0, 0, 0.55);
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .zoom-pill.active {
-            background: rgba(0, 0, 0, 0.85);
-            color: #facc15;
-            border: 1px solid #facc15;
-        }
-        .stamp-card {
-            position: absolute;
-            bottom: 10px;
-            left: 10px;
-            right: 10px;
-            background: rgba(12, 14, 18, 0.76);
-            backdrop-filter: blur(6px);
-            border-radius: 6px;
-            padding: 8px;
-            display: flex;
-            gap: 10px;
-            align-items: stretch;
-            z-index: 4;
-            pointer-events: none;
-        }
-        .map-box {
-            width: 96px;
-            min-width: 96px;
-            height: 96px;
-            border-radius: 4px;
-            background: #1f2937;
-            position: relative;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border: 1px solid rgba(255,255,255,0.15);
-        }
-        .map-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        }
-        .map-pin {
-            position: absolute;
-            width: 12px;
-            height: 12px;
-            background: #ef4444;
-            border: 2px solid #ffffff;
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            top: 50%;
-            left: 50%;
-            box-shadow: 0 0 6px rgba(0,0,0,0.8);
-        }
-        .map-badge {
-            position: absolute;
-            bottom: 2px;
-            left: 3px;
-            font-size: 0.65rem;
-            font-weight: 800;
-            color: #ffffff;
-            text-shadow: 0 1px 3px #000;
-        }
-        .stamp-info {
-            flex: 1;
-            min-width: 0;
-            font-size: 0.72rem;
-            line-height: 1.3;
-        }
-        .stamp-title {
-            font-size: 0.86rem;
-            font-weight: 700;
-            color: #ffffff;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .stamp-addr {
-            color: #e5e7eb;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            margin-top: 1px;
-        }
-        .stamp-coords, .stamp-time, .stamp-note {
-            color: #f3f4f6;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .note-drawer {
-            display: none;
-            position: absolute;
-            top: 10px;
-            left: 10px;
-            right: 10px;
-            background: rgba(17, 20, 26, 0.94);
-            border: 1px solid #374151;
-            border-radius: 8px;
-            padding: 8px;
-            z-index: 6;
-        }
-        .note-drawer input {
-            width: 100%;
-            background: #090b0e;
-            color: #fff;
-            border: 1px solid #4b5563;
-            border-radius: 6px;
-            padding: 6px 8px;
-            font-size: 0.82rem;
-            outline: none;
-        }
-        .mode-bar {
-            background: #000000;
-            padding: 6px 0;
-            display: flex;
-            justify-content: center;
-            gap: 1.2rem;
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.04em;
-            color: #9ca3af;
-        }
-        .mode-bar span.active { color: #facc15; }
-        .bottom-bar {
-            background: #000000;
-            padding: 10px 16px 14px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-        .side-action {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 3px;
-            background: transparent;
-            border: none;
-            color: #e5e7eb;
-            font-size: 0.68rem;
-            cursor: pointer;
-            min-width: 64px;
-        }
-        .side-action span.ico { font-size: 1.25rem; }
-        .shutter-btn {
-            width: 68px;
-            height: 68px;
-            border-radius: 50%;
-            background: #facc15;
-            border: 4px solid #000000;
-            outline: 2px solid #ffffff;
-            cursor: pointer;
-        }
-        .shutter-btn:active { transform: scale(0.95); }
-        .toast {
-            position: fixed;
-            top: 60px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(16, 185, 129, 0.92);
-            color: #042f2e;
-            font-size: 0.78rem;
-            font-weight: 700;
-            padding: 5px 12px;
-            border-radius: 999px;
-            display: none;
-            z-index: 10;
-        }
-        canvas { display: none; }
-    </style>
-</head>
-<body>
-    <div id="toast" class="toast"></div>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GPS Map Cam">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+<title>GPS Map Cam Local</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none}
+body{font-family:system-ui,-apple-system,Roboto,sans-serif;background:#000;color:#fff;display:flex;flex-direction:column;min-height:100dvh;overflow:hidden}
+.top-bar{height:52px;background:#000;display:flex;align-items:center;justify-content:space-around;padding:0 .5rem;z-index:5}
+.icon-btn{background:transparent;border:none;color:#e5e7eb;font-size:1.15rem;padding:.4rem .65rem;border-radius:999px;cursor:pointer}
+.stage{position:relative;flex:1;background:#09090b;display:flex;align-items:center;justify-content:center;overflow:hidden}
+video,img#preview{width:100%;height:100%;object-fit:cover}
+img#preview{display:none}
+.zoom-bar{position:absolute;bottom:158px;left:50%;transform:translateX(-50%);display:flex;gap:.6rem;z-index:4}
+.zoom-pill{width:34px;height:34px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:.72rem;font-weight:700;cursor:pointer}
+.zoom-pill.active{background:rgba(0,0,0,.85);color:#facc15;border:1px solid #facc15}
+.stamp-card{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(12,14,18,.76);backdrop-filter:blur(6px);border-radius:6px;padding:8px;display:flex;gap:10px;align-items:stretch;z-index:4;pointer-events:none}
+.map-box{width:96px;min-width:96px;height:96px;border-radius:4px;background:#1f2937;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.15)}
+.map-box img{width:100%;height:100%;object-fit:cover;display:block}
+.map-pin{position:absolute;width:12px;height:12px;background:#ef4444;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);top:50%;left:50%;box-shadow:0 0 6px rgba(0,0,0,.8)}
+.map-badge{position:absolute;bottom:2px;left:3px;font-size:.65rem;font-weight:800;color:#fff;text-shadow:0 1px 3px #000}
+.stamp-info{flex:1;min-width:0;font-size:.72rem;line-height:1.3}
+.stamp-title{font-size:.86rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stamp-addr{color:#e5e7eb;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px}
+.stamp-coords,.stamp-time,.stamp-note{color:#f3f4f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-drawer{display:none;position:absolute;top:10px;left:10px;right:10px;background:rgba(17,20,26,.94);border:1px solid #374151;border-radius:8px;padding:8px;z-index:6}
+.note-drawer input{width:100%;background:#090b0e;color:#fff;border:1px solid #4b5563;border-radius:6px;padding:6px 8px;font-size:.82rem;outline:none}
+.mode-bar{background:#000;padding:6px 0;display:flex;justify-content:center;gap:1.2rem;font-size:.72rem;font-weight:700;letter-spacing:.04em;color:#9ca3af}
+.mode-bar span.active{color:#facc15}
+.bottom-bar{background:#000;padding:10px 16px 14px;display:flex;align-items:center;justify-content:space-between}
+.side-action{display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;border:none;color:#e5e7eb;font-size:.68rem;cursor:pointer;min-width:64px}
+.side-action span.ico{font-size:1.25rem}
+.shutter-btn{width:68px;height:68px;border-radius:50%;background:#facc15;border:4px solid #000;outline:2px solid #fff;cursor:pointer}
+.shutter-btn:active{transform:scale(.95)}
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);background:rgba(16,185,129,.92);color:#042f2e;font-size:.78rem;font-weight:700;padding:5px 12px;border-radius:999px;display:none;z-index:10}
+canvas{display:none}
+</style>
+</head>"""
 
-    <div class="top-bar">
-        <button class="icon-btn" id="gpsRefreshBtn" title="Actualizar GPS">⌖</button>
-        <button class="icon-btn" id="torchBtn" title="Linterna / Modo">⚡</button>
-        <button class="icon-btn" id="noteToggleBtn" title="Nota">📝</button>
-        <button class="icon-btn" id="gridBtn" title="Guía">⊞</button>
-        <button class="icon-btn" id="switchCamBtn" title="Cambiar cámara">⟳</button>
-        <button class="icon-btn" id="infoBtn" title="Estado">⚙</button>
-    </div>
+BODY_HTML = """<body>
+<div id="toast" class="toast"></div>
+<div class="top-bar">
+<button class="icon-btn" id="gpsRefreshBtn" title="Actualizar GPS">⌖</button>
+<button class="icon-btn" id="torchBtn" title="Linterna">⚡</button>
+<button class="icon-btn" id="noteToggleBtn" title="Nota">📝</button>
+<button class="icon-btn" id="gridBtn" title="Guía">⊞</button>
+<button class="icon-btn" id="switchCamBtn" title="Cambiar cámara">⟳</button>
+<button class="icon-btn" id="infoBtn" title="Estado">⚙</button>
+</div>
+<div class="stage">
+<video id="video" autoplay playsinline muted></video>
+<img id="preview" alt="Captura GPS">
+<div class="note-drawer" id="noteDrawer">
+<input id="noteInput" type="text" placeholder="Escribe una nota para estampar..." maxlength="70">
+</div>
+<div class="zoom-bar">
+<button class="zoom-pill" data-zoom="1">0.6x</button>
+<button class="zoom-pill active" data-zoom="1">1x</button>
+<button class="zoom-pill" data-zoom="2">2x</button>
+</div>
+<div class="stamp-card" id="stampCard">
+<div class="map-box">
+<img id="mapTileImg" alt="Mapa">
+<div class="map-pin"></div>
+<div class="map-badge">GPS Map</div>
+</div>
+<div class="stamp-info">
+<div class="stamp-title" id="stTitle">Buscando ubicación... 🇨🇱</div>
+<div class="stamp-addr" id="stAddr">Esperando señal GPS...</div>
+<div class="stamp-coords" id="stCoords">Lat --.------° Long ---.------°</div>
+<div class="stamp-time" id="stTime">--/--/---- --:--:-- GMT-03:00</div>
+<div class="stamp-note" id="stNote">Note: Capture</div>
+</div>
+</div>
+</div>
+<div class="mode-bar">
+<span>COMPARTIR FOTO</span>
+<span class="active">FOTO</span>
+<span>LOCAL</span>
+<span>GPS STAMP</span>
+</div>
+<div class="bottom-bar" id="cameraBottom">
+<button class="side-action" id="previewToggleBtn"><span class="ico">🖼</span><span>Vista previa</span></button>
+<button class="side-action" id="addrRefreshBtn"><span class="ico">📍</span><span>Dirección</span></button>
+<button class="shutter-btn" id="captureBtn" title="Capturar y grabar local"></button>
+<button class="side-action" id="saveCopyBtn"><span class="ico">📁</span><span>Almacenamiento</span></button>
+<button class="side-action" id="noteQuickBtn"><span class="ico">📋</span><span>Nota</span></button>
+</div>
+<canvas id="canvas"></canvas>"""
 
-    <div class="stage">
-        <video id="video" autoplay playsinline muted></video>
-        <img id="preview" alt="Captura GPS">
+SCRIPT_HTML = """<script>
+const video=document.getElementById('video'),canvas=document.getElementById('canvas'),preview=document.getElementById('preview');
+const mapTileImg=document.getElementById('mapTileImg'),noteDrawer=document.getElementById('noteDrawer'),noteInput=document.getElementById('noteInput'),toast=document.getElementById('toast');
+let facingMode='environment',stream=null,zoomFactor=1,lastDataUrl=null,showingPreview=false;
+let gps={lat:null,lon:null,title:'Ubicación GPS',addr:'Obteniendo dirección...',note:'Capture'};
+function showToast(m){toast.textContent=m;toast.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>{toast.style.display='none';},2400);}
+function formatDateStamp(){const now=new Date(),w=now.toLocaleDateString('es-CL',{weekday:'long'}),d=now.toLocaleDateString('es-CL'),t=now.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),om=-now.getTimezoneOffset(),s=om>=0?'+':'-',h=String(Math.floor(Math.abs(om)/60)).padStart(2,'0');return `${w}, ${d}  ${t} GMT${s}${h}:00`;}
+function updateClockAndNote(){document.getElementById('stTime').textContent=formatDateStamp();const v=noteInput.value.trim();gps.note=v||'Capture';document.getElementById('stNote').textContent=`Note: ${gps.note}`;}
+setInterval(updateClockAndNote,1000);noteInput.addEventListener('input',updateClockAndNote);updateClockAndNote();
+function latLonToTile(lat,lon,z){const lr=lat*Math.PI/180,n=Math.pow(2,z),x=Math.floor(((lon+180)/360)*n),y=Math.floor(((1-Math.log(Math.tan(lr)+1/Math.cos(lr))/Math.PI)/2)*n);return{x,y,z};}
+async function fetchLocationDetails(lat,lon){const{x,y,z}=latLonToTile(lat,lon,16);mapTileImg.crossOrigin='anonymous';mapTileImg.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`;try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);const d=await r.json();if(d&&d.address){const a=d.address,city=a.city||a.town||a.village||a.municipality||'Santiago',reg=a.state||a.region||'Región Metropolitana',cnt=a.country||'Chile',fl=a.country_code==='cl'?' 🇨🇱':'';gps.title=`${city}, ${reg}, ${cnt}${fl}`;const rd=a.road||'',hn=a.house_number?` ${a.house_number}`:'',pc=a.postcode?`${a.postcode} `:'',sb=a.suburb||a.neighbourhood||'';gps.addr=`${rd}${hn}${rd?', ':''}${pc}${city}${sb?', '+sb:''}, ${reg}, ${cnt}`;}else if(d&&d.display_name){gps.addr=d.display_name;}document.getElementById('stTitle').textContent=gps.title;document.getElementById('stAddr').textContent=gps.addr;}catch(_){}}
+function startGPS(){if(!('geolocation'in navigator))return;navigator.geolocation.watchPosition((p)=>{const lat=p.coords.latitude,lon=p.coords.longitude,ft=gps.lat===null;gps.lat=lat.toFixed(6);gps.lon=lon.toFixed(6);document.getElementById('stCoords').textContent=`Lat ${gps.lat}° Long ${gps.lon}°`;if(ft)fetchLocationDetails(lat,lon);},()=>showToast('Activa el permiso de ubicación GPS'),{enableHighAccuracy:true,maximumAge:4000,timeout:15000});}
+async function startCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facingMode},width:{ideal:1920},height:{ideal:1080}},audio:false});video.srcObject=stream;}catch(_){showToast('Permiso de cámara requerido (HTTPS)');}}
+function saveFileLocal(du){if(!du)return;const a=document.createElement('a'),st=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);a.download=`GPSMapCam_${st}.jpg`;a.href=du;document.body.appendChild(a);a.click();document.body.removeChild(a);showToast(`Grabada localmente: ${a.download}`);}
+document.getElementById('captureBtn').addEventListener('click',()=>{const vw=video.videoWidth||1280,vh=video.videoHeight||720;canvas.width=vw;canvas.height=vh;const ctx=canvas.getContext('2d'),sw=vw/zoomFactor,sh=vh/zoomFactor,sx=(vw-sw)/2,sy=(vh-sh)/2;ctx.drawImage(video,sx,sy,sw,sh,0,0,vw,vh);const sc=Math.max(vw,vh)/1080,mg=Math.round(24*sc),ch=Math.round(230*sc),cy=vh-ch-mg,cw=vw-mg*2;ctx.fillStyle='rgba(12,14,18,.78)';ctx.fillRect(mg,cy,cw,ch);const ms=ch-Math.round(24*sc),mx=mg+Math.round(12*sc),my=cy+Math.round(12*sc);ctx.fillStyle='#1f2937';ctx.fillRect(mx,my,ms,ms);try{if(mapTileImg.complete&&mapTileImg.naturalWidth>0)ctx.drawImage(mapTileImg,mx,my,ms,ms);}catch(_){}ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(mx+ms/2,my+ms/2,Math.round(10*sc),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(2,Math.round(3*sc));ctx.stroke();const tx=mx+ms+Math.round(18*sc),mw=mg+cw-tx-Math.round(12*sc);let ty=my+Math.round(24*sc);const stp=Math.round(34*sc);ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(26*sc)}px system-ui,sans-serif`;ctx.fillText(gps.title.slice(0,38),tx,ty,mw);ty+=stp;ctx.font=`${Math.round(20*sc)}px system-ui,sans-serif`;ctx.fillStyle='#e5e7eb';ctx.fillText(gps.addr.slice(0,62),tx,ty,mw);ty+=stp;ctx.fillText(gps.lat?`Lat ${gps.lat}° Long ${gps.lon}°`:'Lat --.------° Long ---.------°',tx,ty,mw);ty+=stp;ctx.fillText(formatDateStamp(),tx,ty,mw);ty+=stp;ctx.fillText(`Note: ${gps.note}`,tx,ty,mw);lastDataUrl=canvas.toDataURL('image/jpeg',0.92);preview.src=lastDataUrl;saveFileLocal(lastDataUrl);});
+document.querySelectorAll('.zoom-pill').forEach((b,i)=>{b.addEventListener('click',()=>{document.querySelectorAll('.zoom-pill').forEach(x=>x.classList.remove('active'));b.classList.add('active');zoomFactor=i===2?2:1;video.style.transform=`scale(${zoomFactor})`;});});
+document.getElementById('switchCamBtn').addEventListener('click',()=>{facingMode=facingMode==='environment'?'user':'environment';startCamera();});
+const toggleNote=()=>{const o=noteDrawer.style.display==='block';noteDrawer.style.display=o?'none':'block';if(!o)noteInput.focus();};
+document.getElementById('noteToggleBtn').addEventListener('click',toggleNote);document.getElementById('noteQuickBtn').addEventListener('click',toggleNote);
+const refreshAddr=()=>{if(gps.lat&&gps.lon){fetchLocationDetails(parseFloat(gps.lat),parseFloat(gps.lon));showToast('Actualizando dirección...');}else showToast('Esperando coordenadas GPS...');};
+document.getElementById('gpsRefreshBtn').addEventListener('click',refreshAddr);document.getElementById('addrRefreshBtn').addEventListener('click',refreshAddr);
+document.getElementById('saveCopyBtn').addEventListener('click',()=>{if(lastDataUrl)saveFileLocal(lastDataUrl);else showToast('Toma una foto primero');});
+document.getElementById('previewToggleBtn').addEventListener('click',()=>{if(!lastDataUrl){showToast('Sin captura previa aún');return;}showingPreview=!showingPreview;preview.style.display=showingPreview?'block':'none';video.style.display=showingPreview?'none':'block';});
+document.getElementById('torchBtn').addEventListener('click',async()=>{if(!stream)return;const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities?tr.getCapabilities():{};if(cp.torch){const cur=tr.getSettings().torch||false;await tr.applyConstraints({advanced:[{torch:!cur}]});showToast(!cur?'Linterna activada':'Linterna apagada');}else showToast('Linterna no soportada en este navegador');});
+document.getElementById('infoBtn').addEventListener('click',()=>{showToast(gps.lat?`GPS activo: ${gps.lat}, ${gps.lon}`:'Buscando señal GPS...');});
+startCamera();startGPS();
+</script>
+</body>
+</html>"""
 
-        <div class="note-drawer" id="noteDrawer">
-            <input id="noteInput" type="text" placeholder="Escribe una nota para estampar (ej: Capture)..." maxlength="70">
-        </div>
+HTML_CONTENT = "\n".join([HEAD_HTML, BODY_HTML, SCRIPT_HTML])
 
-        <div class="zoom-bar">
-            <button class="zoom-pill" data-zoom="1">0.6x</button>
-            <button class="zoom-pill active" data-zoom="1">1x</button>
-            <button class="zoom-pill" data-zoom="2">2x</button>
-        </div>
 
-        <div class="stamp-card" id="stampCard">
-            <div class="map-box">
-                <img id="mapTileImg" alt="Mapa">
-                <div class="map-pin"></div>
-                <div class="map-badge">GPS Map</div>
-            </div>
-            <div class="stamp-info">
-                <div class="stamp-title" id="stTitle">Buscando ubicación... 🇨🇱</div>
-                <div class="stamp-addr" id="stAddr">Esperando señal GPS...</div>
-                <div class="stamp-coords" id="stCoords">Lat --.------° Long ---.------°</div>
-                <div class="stamp-time" id="stTime">--/--/---- --:--:-- GMT-03:00</div>
-                <div class="stamp-note" id="stNote">Note: Capture</div>
-            </div>
-        </div>
-    </div>
+@app.get("/", response_class=HTMLResponse)
+def index():
+    return HTML_CONTENT
 
-    <div class="mode-bar">
-        <span>COMPARTIR FOTO</span>
-        <span class="active">FOTO</span>
-        <span>LOCAL</span>
-        <span>GPS STAMP</span>
-    </div>
 
-    <div class="bottom-bar" id="cameraBottom">
-        <button class="side-action" id="previewToggleBtn">
-            <span class="ico">🖼</span>
-            <span>Vista previa</span>
-        </button>
-        <button class="side-action" id="addrRefreshBtn">
-            <span class="ico">📍</span>
-            <span>Dirección</span>
-        </button>
-        <button class="shutter-btn" id="captureBtn" title="Capturar y grabar local"></button>
-        <button class="side-action" id="saveCopyBtn">
-            <span class="ico">📁</span>
-            <span>Almacenamiento</span>
-        </button>
-        <button class="side-action" id="noteQuickBtn">
-            <span class="ico">📋</span>
-            <span>Nota</span>
-        </button>
-    </div>
+@app.get("/icon-192.png")
+def icon_192():
+    return Response(content=ICON_192_PNG, media_type="image/png")
 
-    <canvas id="canvas"></canvas>
 
-    <script>
-        const video = document.getElementById('video');
-        const canvas = document.getElementById('canvas');
-        const preview = document.getElementById('preview');
-        const mapTileImg = document.getElementById('mapTileImg');
-        const noteDrawer = document.getElementById('noteDrawer');
-        const noteInput = document.getElementById('noteInput');
-        const toast = document.getElementById('toast');
+@app.get("/icon-512.png")
+def icon_512():
+    return Response(content=ICON_512_PNG, media_type="image/png")
 
-        let facingMode = 'environment';
-        let stream = null;
-        let zoomFactor = 1;
-        let lastDataUrl = null;
-        let showingPreview = false;
 
-        let gps = {
-            lat: null,
-            lon: null,
-            title: 'Ubicación GPS',
-            addr: 'Obteniendo dirección...',
-            note: 'Capture'
-        };
-
-        function showToast(msg) {
-            toast.textContent = msg;
-            toast.style.display = 'block';
-            clearTimeout(window._toastTimer);
-            window._toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 2400);
-        }
-
-        function formatDateStamp() {
-            const now = new Date();
-            const weekday = now.toLocaleDateString('es-CL', { weekday: 'long' });
-            const dateStr = now.toLocaleDateString('es-CL');
-            const timeStr = now.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const offsetMin = -now.getTimezoneOffset();
-            const sign = offsetMin >= 0 ? '+' : '-';
-            const hours = String(Math.floor(Math.abs(offsetMin) / 60)).padStart(2, '0');
-            return `${weekday}, ${dateStr}  ${timeStr} GMT${sign}${hours}:00`;
-        }
-
-        function updateClockAndNote() {
-            document.getElementById('stTime').textContent = formatDateStamp();
-            const val = noteInput.value.trim();
-            gps.note = val || 'Capture';
-            document.getElementById('stNote').textContent = `Note: ${gps.note}`;
-        }
-        setInterval(updateClockAndNote, 1000);
-        noteInput.addEventListener('input', updateClockAndNote);
-        updateClockAndNote();
-
-        function latLonToTile(lat, lon, zoom) {
-            const latRad = (lat * Math.PI) / 180;
-            const n = Math.pow(2, zoom);
-            const x = Math.floor(((lon + 180) / 360) * n);
-            const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
-            return { x, y, z: zoom };
-        }
-
-        async function fetchLocationDetails(lat, lon) {
-            const { x, y, z } = latLonToTile(lat, lon, 16);
-            mapTileImg.crossOrigin = 'anonymous';
-            mapTileImg.src = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-
-            try {
-                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`);
-                const data = await res.json();
-                if (data && data.address) {
-                    const a = data.address;
-                    const city = a.city || a.town || a.village || a.municipality || 'Santiago';
-                    const region = a.state || a.region || 'Región Metropolitana';
-                    const country = a.country || 'Chile';
-                    const flag = (a.country_code === 'cl') ? ' 🇨🇱' : '';
-                    gps.title = `${city}, ${region}, ${country}${flag}`;
-
-                    const road = a.road || '';
-                    const house = a.house_number ? ` ${a.house_number}` : '';
-                    const postcode = a.postcode ? `${a.postcode} ` : '';
-                    const suburb = a.suburb || a.neighbourhood || '';
-                    gps.addr = `${road}${house}${road ? ', ' : ''}${postcode}${city}${suburb ? ', ' + suburb : ''}, ${region}, ${country}`;
-                } else if (data && data.display_name) {
-                    gps.addr = data.display_name;
-                }
-                document.getElementById('stTitle').textContent = gps.title;
-                document.getElementById('stAddr').textContent = gps.addr;
-            } catch (_) {}
-        }
-
-        function startGPS() {
-            if (!('geolocation' in navigator)) return;
-            navigator.geolocation.watchPosition(
-                (pos) => {
-                    const lat = pos.coords.latitude;
-                    const lon = pos.coords.longitude;
-                    const firstTime = gps.lat === null;
-                    gps.lat = lat.toFixed(6);
-                    gps.lon = lon.toFixed(6);
-                    document.getElementById('stCoords').textContent = `Lat ${gps.lat}° Long ${gps.lon}°`;
-                    if (firstTime) {
-                        fetchLocationDetails(lat, lon);
-                    }
+@app.get("/manifest.json")
+def manifest_json():
+    return JSONResponse(
+        {
+            "id": "/",
+            "name": "GPS Map Cam Local",
+            "short_name": "GPS Map Cam",
+            "description": "Cámara con estampado de mapa, coordenadas GPS, dirección, fecha y nota guardada localmente.",
+            "start_url": "/",
+            "scope": "/",
+            "lang": "es",
+            "display": "standalone",
+            "orientation": "portrait",
+            "background_color": "#000000",
+            "theme_color": "#000000",
+            "icons": [
+                {
+                    "src": "/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png",
+                    "purpose": "any",
                 },
-                () => showToast('Activa el permiso de ubicación GPS'),
-                { enableHighAccuracy: true, maximumAge: 4000, timeout: 15000 }
-            );
-        }
+                {
+                    "src": "/icon-512.png",
+                    "sizes": "512x512",
+                    "type": "image/png",
+                    "purpose": "any maskable",
+                },
+            ],
+        },
+        media_type="application/manifest+json",
+    )
 
-        async function startCamera() {
-            if (stream) stream.getTracks().forEach(t => t.stop());
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: { ideal: facingMode },
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 }
-                    },
-                    audio: false
-                });
-                video.srcObject = stream;
-            } catch (_) {
-                showToast('Permiso de cámara requerido (HTTPS)');
-            }
-        }
 
-        function saveFileLocal(dataUrl) {
-            if (!dataUrl) return;
-            const a = document.createElement('a');
-            const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-            a.download = `GPSMapCam_${stamp}.jpg`;
-            a.href = dataUrl;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            showToast(`Grabada localmente: ${a.download}`);
-        }
-
-        document.getElementById('captureBtn').addEventListener('click', () => {
-            const vw = video.videoWidth || 1280;
-            const vh = video.videoHeight || 720;
-            canvas.width = vw;
-            canvas.height = vh;
-            const ctx = canvas.getContext('2d');
-
-            const sw = vw / zoomFactor;
-            const sh = vh / zoomFactor;
-            const sx = (vw - sw) / 2;
-            const sy = (vh - sh) / 2;
-            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh);
-
-            const scale = Math.max(vw, vh) / 1080;
-            const margin = Math.round(24 * scale);
-            const cardH = Math.round(230 * scale);
-            const cardY = vh - cardH - margin;
-            const cardW = vw - margin * 2;
-
-            ctx.fillStyle = 'rgba(12, 14, 18, 0.78)';
-            ctx.fillRect(margin, cardY, cardW, cardH);
-
-            const mapSize = cardH - Math.round(24 * scale);
-            const mapX = margin + Math.round(12 * scale);
-            const mapY
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+    
