@@ -1,4 +1,5 @@
 import struct
+import textwrap
 import zlib
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -13,7 +14,6 @@ def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
 
 
 def render_png_icon(size: int) -> bytes:
-    """Genera un PNG RGBA limpio con diseño de cámara y pin GPS sin librerías externas."""
     bg = (15, 17, 21, 255)
     border = (42, 47, 58, 255)
     yellow = (250, 204, 21, 255)
@@ -32,17 +32,15 @@ def render_png_icon(size: int) -> bytes:
 
     raw = bytearray()
     for y in range(size):
-        raw.append(0)  # filtro PNG 0 (None)
+        raw.append(0)
         for x in range(size):
             px_col = bg
 
-            # Marco exterior
             if (x == pad or x == size - 1 - pad) and pad <= y <= size - 1 - pad:
                 px_col = border
             elif (y == pad or y == size - 1 - pad) and pad <= x <= size - 1 - pad:
                 px_col = border
 
-            # Cuerpo de cámara
             if cam_l <= x <= cam_r and cam_t <= y <= cam_b:
                 if (
                     x <= cam_l + max(2, size // 40)
@@ -54,7 +52,6 @@ def render_png_icon(size: int) -> bytes:
                 else:
                     px_col = dark_card
 
-            # Lente central
             dx_l = x - cx
             dy_l = y - cy
             dist_l2 = dx_l * dx_l + dy_l * dy_l
@@ -63,7 +60,6 @@ def render_png_icon(size: int) -> bytes:
             elif dist_l2 < (r_lens // 2) ** 2:
                 px_col = yellow
 
-            # Pin GPS a la derecha
             dx_p = x - px
             dy_p = y - py
             if dx_p * dx_p + dy_p * dy_p <= r_pin * r_pin:
@@ -88,7 +84,7 @@ def render_png_icon(size: int) -> bytes:
 ICON_192_PNG = render_png_icon(192)
 ICON_512_PNG = render_png_icon(512)
 
-HTML_CONTENT = """
+HTML_CONTENT = textwrap.dedent("""
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -562,4 +558,9 @@ HTML_CONTENT = """
             const cardY = vh - cardH - margin;
             const cardW = vw - margin * 2;
 
-            ctx.fillStyle = 'rgba(12, 14, 18,
+            ctx.fillStyle = 'rgba(12, 14, 18, 0.78)';
+            ctx.fillRect(margin, cardY, cardW, cardH);
+
+            const mapSize = cardH - Math.round(24 * scale);
+            const mapX = margin + Math.round(12 * scale);
+            const mapY
