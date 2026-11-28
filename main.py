@@ -1,79 +1,88 @@
-import io
+import struct
+import zlib
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, Response
-from PIL import Image, ImageDraw
 
 app = FastAPI(title="FotoGPS Map Camera - Local")
 
 
+def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
+    chunk = chunk_type + data
+    crc = zlib.crc32(chunk) & 0xFFFFFFFF
+    return struct.pack("!I", len(data)) + chunk + struct.pack("!I", crc)
+
+
 def render_png_icon(size: int) -> bytes:
-    img = Image.new("RGBA", (size, size), (15, 17, 21, 255))
-    draw = ImageDraw.Draw(img)
+    """Genera un PNG RGBA limpio con diseño de cámara y pin GPS sin librerías externas."""
+    bg = (15, 17, 21, 255)
+    border = (42, 47, 58, 255)
+    yellow = (250, 204, 21, 255)
+    mint = (52, 211, 153, 255)
+    dark_card = (24, 27, 32, 255)
 
-    pad = max(4, int(size * 0.05))
-    stroke = max(3, int(size * 0.028))
+    pad = max(4, int(size * 0.06))
+    cam_l, cam_r = int(size * 0.18), int(size * 0.82)
+    cam_t, cam_b = int(size * 0.34), int(size * 0.74)
 
-    draw.rounded_rectangle(
-        [pad, pad, size - pad, size - pad],
-        radius=int(size * 0.18),
-        outline=(42, 47, 58, 255),
-        width=max(2, stroke // 2),
+    cx, cy = int(size * 0.44), int(size * 0.54)
+    r_lens = int(size * 0.11)
+
+    px, py = int(size * 0.69), int(size * 0.48)
+    r_pin = int(size * 0.08)
+
+    raw = bytearray()
+    for y in range(size):
+        raw.append(0)  # filtro PNG 0 (None)
+        for x in range(size):
+            px_col = bg
+
+            # Marco exterior
+            if (x == pad or x == size - 1 - pad) and pad <= y <= size - 1 - pad:
+                px_col = border
+            elif (y == pad or y == size - 1 - pad) and pad <= x <= size - 1 - pad:
+                px_col = border
+
+            # Cuerpo de cámara
+            if cam_l <= x <= cam_r and cam_t <= y <= cam_b:
+                if (
+                    x <= cam_l + max(2, size // 40)
+                    or x >= cam_r - max(2, size // 40)
+                    or y <= cam_t + max(2, size // 40)
+                    or y >= cam_b - max(2, size // 40)
+                ):
+                    px_col = yellow
+                else:
+                    px_col = dark_card
+
+            # Lente central
+            dx_l = x - cx
+            dy_l = y - cy
+            dist_l2 = dx_l * dx_l + dy_l * dy_l
+            if r_lens * r_lens <= dist_l2 <= int((r_lens * 1.25) ** 2):
+                px_col = mint
+            elif dist_l2 < (r_lens // 2) ** 2:
+                px_col = yellow
+
+            # Pin GPS a la derecha
+            dx_p = x - px
+            dy_p = y - py
+            if dx_p * dx_p + dy_p * dy_p <= r_pin * r_pin:
+                px_col = yellow if dx_p * dx_p + dy_p * dy_p >= (r_pin // 2) ** 2 else bg
+            elif py < y <= py + int(r_pin * 2.1):
+                half_w = max(1.0, r_pin * (1.0 - (y - py) / (r_pin * 2.1)))
+                if abs(dx_p) <= half_w:
+                    px_col = yellow
+
+            raw.extend(px_col)
+
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), level=6)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"IDAT", idat)
+        + _png_chunk(b"IEND", b"")
     )
-
-    cam_left = int(size * 0.20)
-    cam_right = int(size * 0.80)
-    cam_top = int(size * 0.34)
-    cam_bottom = int(size * 0.74)
-    draw.rounded_rectangle(
-        [cam_left, cam_top, cam_right, cam_bottom],
-        radius=int(size * 0.06),
-        fill=(24, 27, 32, 255),
-        outline=(250, 204, 21, 255),
-        width=stroke,
-    )
-
-    draw.polygon(
-        [
-            (int(size * 0.34), cam_top),
-            (int(size * 0.40), int(size * 0.24)),
-            (int(size * 0.60), int(size * 0.24)),
-            (int(size * 0.66), cam_top),
-        ],
-        fill=(24, 27, 32, 255),
-        outline=(250, 204, 21, 255),
-    )
-
-    cx, cy = int(size * 0.46), int(size * 0.54)
-    r_outer = int(size * 0.11)
-    r_inner = int(size * 0.04)
-    draw.ellipse(
-        [cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer],
-        fill=(15, 17, 21, 255),
-        outline=(52, 211, 153, 255),
-        width=stroke,
-    )
-    draw.ellipse(
-        [cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner],
-        fill=(250, 204, 21, 255),
-    )
-
-    px, py = int(size * 0.69), int(size * 0.50)
-    pr = int(size * 0.085)
-    draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(250, 204, 21, 255))
-    draw.polygon(
-        [
-            (px - pr + 1, py + int(pr * 0.25)),
-            (px + pr - 1, py + int(pr * 0.25)),
-            (px, py + int(pr * 2.15)),
-        ],
-        fill=(250, 204, 21, 255),
-    )
-    hole = max(2, int(pr * 0.38))
-    draw.ellipse([px - hole, py - hole, px + hole, py + hole], fill=(15, 17, 21, 255))
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
 
 
 ICON_192_PNG = render_png_icon(192)
@@ -105,7 +114,6 @@ HTML_CONTENT = """
             min-height: 100dvh;
             overflow: hidden;
         }
-
         .top-bar {
             height: 52px;
             background: #000000;
@@ -124,8 +132,6 @@ HTML_CONTENT = """
             border-radius: 999px;
             cursor: pointer;
         }
-        .icon-btn.active { color: #facc15; background: rgba(250, 204, 21, 0.15); }
-
         .stage {
             position: relative;
             flex: 1;
@@ -141,7 +147,6 @@ HTML_CONTENT = """
             object-fit: cover;
         }
         img#preview { display: none; }
-
         .zoom-bar {
             position: absolute;
             bottom: 158px;
@@ -167,7 +172,6 @@ HTML_CONTENT = """
             color: #facc15;
             border: 1px solid #facc15;
         }
-
         .stamp-card {
             position: absolute;
             bottom: 10px;
@@ -251,7 +255,6 @@ HTML_CONTENT = """
             overflow: hidden;
             text-overflow: ellipsis;
         }
-
         .note-drawer {
             display: none;
             position: absolute;
@@ -274,7 +277,6 @@ HTML_CONTENT = """
             font-size: 0.82rem;
             outline: none;
         }
-
         .mode-bar {
             background: #000000;
             padding: 6px 0;
@@ -287,7 +289,6 @@ HTML_CONTENT = """
             color: #9ca3af;
         }
         .mode-bar span.active { color: #facc15; }
-
         .bottom-bar {
             background: #000000;
             padding: 10px 16px 14px;
@@ -308,7 +309,6 @@ HTML_CONTENT = """
             min-width: 64px;
         }
         .side-action span.ico { font-size: 1.25rem; }
-
         .shutter-btn {
             width: 68px;
             height: 68px;
@@ -319,7 +319,6 @@ HTML_CONTENT = """
             cursor: pointer;
         }
         .shutter-btn:active { transform: scale(0.95); }
-
         .toast {
             position: fixed;
             top: 60px;
@@ -334,7 +333,6 @@ HTML_CONTENT = """
             display: none;
             z-index: 10;
         }
-
         canvas { display: none; }
     </style>
 </head>
@@ -552,29 +550,16 @@ HTML_CONTENT = """
             canvas.height = vh;
             const ctx = canvas.getContext('2d');
 
-            // Aplica zoom digital centrado sobre el video
             const sw = vw / zoomFactor;
             const sh = vh / zoomFactor;
             const sx = (vw - sw) / 2;
             const sy = (vh - sh) / 2;
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, vw, vh);
 
-            // Dibujar tarjeta tipo GPS Map Camera en la parte inferior
             const scale = Math.max(vw, vh) / 1080;
             const margin = Math.round(24 * scale);
             const cardH = Math.round(230 * scale);
             const cardY = vh - cardH - margin;
             const cardW = vw - margin * 2;
 
-            ctx.fillStyle = 'rgba(12, 14, 18, 0.78)';
-            ctx.fillRect(margin, cardY, cardW, cardH);
-
-            const mapSize = cardH - Math.round(24 * scale);
-            const mapX = margin + Math.round(12 * scale);
-            const mapY = cardY + Math.round(12 * scale);
-
-            ctx.fillStyle = '#1f2937';
-            ctx.fillRect(mapX, mapY, mapSize, mapSize);
-            try {
-                if (mapTileImg.complete && mapTileImg.naturalWidth > 0) {
-  
+            ctx.fillStyle = 'rgba(12, 14, 18,
